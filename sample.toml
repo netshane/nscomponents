@@ -1,0 +1,78 @@
+[default]
+test = "test1"
+foo = ""
+bar = "2"
+
+# fetch all parameters at that prefix
+external--ssm_prefix = ""
+# will apply all unless following is provided
+external--ssm_only = [
+    'test',
+    'foo',
+]
+
+# setting must exist already or it will be ignored
+external--env_prefix = ""
+# will apply all valus unless the following is provided
+external--env_only = [
+    'test',
+    'bar',
+]
+
+# specify a file system path to shared settings
+# file type is inferred from extension and must be json, yaml, or toml
+external--file_path = ""
+external--file_only = [
+    'test',
+    'foo',
+]
+
+# file type is inferred from extension and must be json, yaml, or toml
+external--http_uri = ""
+external--http_username = ""
+external--http_password = ""
+external--http_only = [
+    'test',
+    'foo',
+]
+
+# use pyodbc to connect to a database and fetch settings
+external--db_connection_string = ""
+external--db_password = ""
+external--db_table = ""  # defaults to AppConfig
+external--db_key_column = "" # defaults to 'key'
+external--db_value_column = "" # defaults to 'value'
+external--db_keys = [
+    'test',
+    'foo',
+]
+external--db_key_mapping = [
+    ['test-value1', 'test'],
+    ['foo-value2', 'foo'],
+]
+
+
+# file type is inferred from extension and must be json, yaml, or toml
+external--s3_uri = ""
+
+# look for each setting defined in the current scope in the keyring
+external--keyring_application = ""
+external--keyring_key = ""
+
+# expect to get a json file
+external--hashicorp_vault_uri = "http://localhost:8200"
+external--hashicorp_vault_token = ""
+
+# configure redis, then add name
+external--redis_uri = "redis://localhost:6379/0"
+external--redis_username = ""
+external--redis_password = ""
+
+external--redis_keys = { fooo.bar = 'bar', fooo.test = 'test' }
+
+# 
+
+[default.example]
+test2 = ""
+
+

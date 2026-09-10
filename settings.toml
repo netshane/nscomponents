@@ -1,0 +1,25 @@
+[default]
+test = "test1"
+foo = "test2"
+bar = "2"
+
+external--ssm_prefix = "/at-app-dev.example.com/APP/folder/"
+external--ssm_only = [
+    'test',
+    'foo',
+    'example/test4',
+]
+
+external--env_prefix = "TEST_"
+
+[default.example]
+test3 = "test3"
+test4 = "test4"
+
+external--ssm_prefix = "/at-app-dev.example.com/APP/folder/example/"
+
+external--env_prefix = "TEST_"
+external--env_only = [
+    'test3',
+    'test4',
+]

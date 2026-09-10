@@ -1,0 +1,27 @@
+[project]
+name = "nscomponents"
+authors = [
+    {name = "Shane Mayer", email = "shane@netshane.com"},
+]
+version = "0.4.0"
+description="Basic components for configuration, key value pair management, and logging."
+readme = "readme.md"
+requires-python = ">=3.7"
+license = {text = "MIT"}
+dependencies = [
+    "keyring",
+    "loguru",
+    "toml",
+    "pydantic",
+    "boto3",
+    "twilio>=9.11.1",
+    "sqlalchemy>=2.0.52",
+    "msal>=1.33.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = "."
+addopts = '-m "not externaldependencies"'
+markers = [ 
+    "externaldependencies: tests that require external services (AWS, network, etc.) and are skipped by default"
+]
