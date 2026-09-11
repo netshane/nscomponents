@@ -8,12 +8,12 @@ This consists of 3 primary components:
 ## Installation
 install using pip with command:
 ```sh
-uv add git+https://github.com/netshane/nscomponents#egg=nscomponents
+uv add git+https://github.com/netshane/nscomponents
 ```
 
 or upgrade it
 ```sh
-uv add git+https://github.com/netshane/nscomponents#egg=nscomponents -U
+uv add git+https://github.com/netshane/nscomponents -U
 ```
 
 ## Usage
