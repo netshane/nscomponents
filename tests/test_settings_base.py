@@ -203,12 +203,12 @@ foo = "base"
     called = {"flag": False}
 
     def fake_get_ssm(
-        self, ssm_prefix, environment, aws_profile=None
+        cls, ssm_prefix, environment, aws_profile=None
     ):  # pragma: no cover - shouldn't run
         called["flag"] = True
         return {}
 
-    monkeypatch.setattr(SettingsBase, "_get_ssm_settings", fake_get_ssm)
+    monkeypatch.setattr(SettingsBase, "_get_ssm_settings", classmethod(fake_get_ssm))
 
     # Act
     settings = MySettings.from_toml(
@@ -264,7 +264,7 @@ override_secret = "local_secret_val"
     )
 
     # Monkeypatch SSM fetch — ssm_prefix is applied after file merge, so SSM wins
-    def fake_get_ssm(self, ssm_prefix, environment, aws_profile=None):
+    def fake_get_ssm(cls, ssm_prefix, environment, aws_profile=None):
         assert ssm_prefix == "/my/app/{environment}"
         assert environment == "development"
         return {
@@ -272,7 +272,7 @@ override_secret = "local_secret_val"
             "override_local": "ssm_local_val",
         }
 
-    monkeypatch.setattr(SettingsBase, "_get_ssm_settings", fake_get_ssm)
+    monkeypatch.setattr(SettingsBase, "_get_ssm_settings", classmethod(fake_get_ssm))
 
     # Act
     settings = MySettings.from_toml(
@@ -312,7 +312,7 @@ foo = "env_val"
 """
     )
 
-    def fake_get_ssm(self, ssm_prefix, environment, aws_profile=None):
+    def fake_get_ssm(cls, ssm_prefix, environment, aws_profile=None):
         assert ssm_prefix == "/my/app/{environment}"
         assert environment == "development"
         return {
@@ -320,7 +320,7 @@ foo = "env_val"
             "unknown_key": "should_be_ignored_as_attribute",
         }
 
-    monkeypatch.setattr(SettingsBase, "_get_ssm_settings", fake_get_ssm)
+    monkeypatch.setattr(SettingsBase, "_get_ssm_settings", classmethod(fake_get_ssm))
 
     # Act
     settings = MySettings.from_toml(
@@ -366,14 +366,14 @@ test3 = "test3"
 """
     )
 
-    def fake_get_ssm(self, ssm_prefix, environment, aws_profile=None):
+    def fake_get_ssm(cls, ssm_prefix, environment, aws_profile=None):
         if ssm_prefix == "/app/top/":
             return {"ssm_top": "from_ssm_top", "foo": "ssm_overrides_foo"}
         if ssm_prefix == "/app/nested/":
             return {"nested_key": "from_ssm_nested", "test3": "ssm_overrides_test3"}
         return {}
 
-    monkeypatch.setattr(SettingsBase, "_get_ssm_settings", fake_get_ssm)
+    monkeypatch.setattr(SettingsBase, "_get_ssm_settings", classmethod(fake_get_ssm))
 
     # Act
     settings = ExternalSSMSettings.from_toml(
@@ -420,14 +420,14 @@ def test_from_toml_external_ssm_only_filters_keys(tmp_path, monkeypatch):
 """
     )
 
-    def fake_get_ssm(self, ssm_prefix, environment, aws_profile=None):
+    def fake_get_ssm(cls, ssm_prefix, environment, aws_profile=None):
         if ssm_prefix == "/app/top/":
             return {"wanted": "yes", "unwanted": "no"}
         if ssm_prefix == "/app/nested/":
             return {"all_a": "a", "all_b": "b"}
         return {}
 
-    monkeypatch.setattr(SettingsBase, "_get_ssm_settings", fake_get_ssm)
+    monkeypatch.setattr(SettingsBase, "_get_ssm_settings", classmethod(fake_get_ssm))
 
     # Act
     settings = FilteredSSMSettings.from_toml(
@@ -560,10 +560,11 @@ def test_from_toml_external_env_only_filters_keys(tmp_path, monkeypatch):
 
 
 @pytest.mark.externaldependencies
-def test_ssm_integration_fetch_value(tmp_path):
+def test_ssm_integration_fetch_value(tmp_path, monkeypatch):
     """Arrange/Act/Assert: real SSM integration for a known key.
 
     This test assumes you have AWS Credentials configured in [default] with access. Most users have the mtz-web-dev profile as default.
+    Sets ASPNETCORE_ENVIRONMENT to "Development" via monkeypatch.
 
     Requires AWS credentials and the parameter:
       Name: /at-app-development.mastecat.net/testing/testvalue
@@ -586,11 +587,12 @@ def test_ssm_integration_fetch_value(tmp_path):
 ssm_prefix = "/at-app-development.mastecat.net/testing/"
 """
     )
+    monkeypatch.setenv("ASPNETCORE_ENVIRONMENT", "Development")
 
     # Act
     settings = MySSMSettings.from_toml(
         toml_file=str(tmp_path / "settings.toml"),
-        environment_var=None,
+        environment_var="ASPNETCORE_ENVIRONMENT",
         use_env_settings=True,
     )
 
@@ -602,5 +604,51 @@ ssm_prefix = "/at-app-development.mastecat.net/testing/"
         value = settings.settings.get("testvalue") or settings.settings.get(
             "/at-app-development.mastecat.net/testing/testvalue"
         )
+
+    assert value == "ValueFromSSM"
+
+
+@pytest.mark.externaldependencies
+def test_ssm_integration_fetch_value_env(tmp_path, monkeypatch):
+    """Arrange/Act/Assert: real SSM integration for a known key.
+
+    This test assumes you have AWS Credentials configured in [default] with access. Most users have the mtz-web-dev profile as default.
+
+    Requires AWS credentials and the parameter:
+      Name: /at-app-development.mastecat.net/testing/testvalue
+      Value: ValueFromSSM
+    """
+
+    class MySSMSettings(SettingsBase):
+        testvalue: str | None = None
+
+        # Allow Python 3.8 compat in some environments
+        try:
+            pass
+        except Exception:
+            testvalue = None
+
+    # Arrange: write base config with the given prefix (as specified, includes trailing slash)
+    (tmp_path / "settings.toml").write_text(
+        """
+[default]
+ssm_prefix = "/at-app-{environment}.mastecat.net/testing/"
+"""
+    )
+    monkeypatch.setenv("ASPNETCORE_ENVIRONMENT", "Development")
+
+    # Act
+    settings = MySSMSettings.from_toml(
+        toml_file=str(tmp_path / "settings.toml"),
+        environment_var="ASPNETCORE_ENVIRONMENT",
+        use_env_settings=True,
+    )
+
+    # Assert
+    # Prefer attribute if normalization in _get_ssm_settings produced short key
+    value = getattr(settings, "testvalue", None)
+    if value is None:
+        # Fallbacks: raw settings dict may contain the short key or full path key
+        value = settings.settings.get("testvalue")
 
     assert value == "ValueFromSSM"
