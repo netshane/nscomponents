@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 import pytest
-from mtz_components import SettingsBase
+from nscomponents import SettingsBase
 
 
 @dataclass
@@ -225,8 +225,8 @@ foo = "base"
 def test_from_toml_with_ssm_precedence(tmp_path, monkeypatch):
     """Arrange/Act/Assert: verify precedence when ssm_prefix provided.
 
-    Merge order: (base -> secret -> local) -> external_ssm -> external_env -> ssm_prefix.
-    Files are merged first, then externals are applied on top.
+    Merge order: base -> SSM -> secret -> local -> external_env.
+    secrets.toml and settings.local.toml win over SSM.
     """
     # Arrange
     (tmp_path / "settings.toml").write_text(
@@ -263,13 +263,14 @@ override_secret = "local_secret_val"
 """
     )
 
-    # Monkeypatch SSM fetch — ssm_prefix is applied after file merge, so SSM wins
+    # Monkeypatch SSM fetch — SSM beats settings.toml but not secrets/local
     def fake_get_ssm(cls, ssm_prefix, environment, aws_profile=None):
         assert ssm_prefix == "/my/app/{environment}"
         assert environment == "development"
         return {
             "override_ssm": "ssm_val",
             "override_local": "ssm_local_val",
+            "override_secret": "ssm_secret_val",
         }
 
     monkeypatch.setattr(SettingsBase, "_get_ssm_settings", classmethod(fake_get_ssm))
@@ -287,12 +288,216 @@ override_secret = "local_secret_val"
     assert settings.base_only == "base_val"
     # env overrides base
     assert settings.override_env == "env_val"
-    # ssm overrides file merge (applied after base/secret/local merge)
+    # ssm overrides settings.toml
     assert settings.override_ssm == "ssm_val"
-    # ssm overrides local (ssm_prefix applied after file merge)
-    assert settings.override_local == "ssm_local_val"
-    # local overrides secret (within file merge)
+    # settings.local.toml overrides ssm
+    assert settings.override_local == "local_val"
+    # local overrides secret, and both override ssm
     assert settings.override_secret == "local_secret_val"
+
+
+def test_from_toml_secrets_override_ssm(tmp_path, monkeypatch):
+    (tmp_path / "settings.toml").write_text(
+        """
+[default]
+ssm_prefix = "/my/app/{environment}"
+override_secret = "base_val"
+override_ssm = "base_val"
+"""
+    )
+    (tmp_path / "secrets.toml").write_text(
+        """
+[default]
+override_secret = "secret_val"
+"""
+    )
+
+    monkeypatch.setattr(
+        SettingsBase,
+        "_get_ssm_settings",
+        classmethod(
+            lambda cls, *a, **kw: {
+                "override_secret": "ssm_val",
+                "override_ssm": "ssm_val",
+            }
+        ),
+    )
+
+    settings = MySettings.from_toml(
+        toml_file=str(tmp_path / "settings.toml"),
+        secrets_file=str(tmp_path / "secrets.toml"),
+        local_file=str(tmp_path / "missing.toml"),
+        environment_var=None,
+    )
+
+    assert settings.override_secret == "secret_val"
+    assert settings.override_ssm == "ssm_val"
+
+
+def test_from_toml_local_overrides_nested_external_ssm(tmp_path, monkeypatch):
+    class NestedSettings(SettingsBase):
+        example: dict = None
+
+    (tmp_path / "settings.toml").write_text(
+        """
+[default.example]
+"external--ssm_prefix" = "/app/nested/"
+keep = "base"
+"""
+    )
+    (tmp_path / "settings.local.toml").write_text(
+        """
+[default.example]
+overridden = "local"
+"""
+    )
+
+    monkeypatch.setattr(
+        SettingsBase,
+        "_get_ssm_settings",
+        classmethod(
+            lambda cls, *a, **kw: {"overridden": "ssm", "ssm_only_key": "ssm"}
+        ),
+    )
+
+    settings = NestedSettings.from_toml(
+        toml_file=str(tmp_path / "settings.toml"),
+        secrets_file=str(tmp_path / "missing.toml"),
+        local_file=str(tmp_path / "settings.local.toml"),
+        environment_var=None,
+    )
+
+    assert settings.example == {
+        "keep": "base",
+        "overridden": "local",
+        "ssm_only_key": "ssm",
+    }
+
+
+@pytest.mark.parametrize("arg_profile, setting_profile, expected", [
+    ("arg-profile", None, "arg-profile"),
+    (None, "setting-profile", "setting-profile"),
+    ("arg-profile", "setting-profile", "arg-profile"),
+    (None, None, None),
+])
+def test_from_toml_passes_aws_profile_to_ssm(
+    tmp_path, monkeypatch, arg_profile, setting_profile, expected
+):
+    lines = ["[default]", 'ssm_prefix = "/my/app/"']
+    if setting_profile:
+        lines.append(f'aws_profile = "{setting_profile}"')
+    lines += ["[default.example]", '"external--ssm_prefix" = "/app/nested/"']
+    (tmp_path / "settings.toml").write_text("\n".join(lines) + "\n")
+
+    seen = []
+
+    def fake_get_ssm(cls, ssm_prefix, environment, aws_profile=None):
+        seen.append(aws_profile)
+        return {}
+
+    monkeypatch.setattr(SettingsBase, "_get_ssm_settings", classmethod(fake_get_ssm))
+
+    SettingsBase.from_toml(
+        toml_file=str(tmp_path / "settings.toml"),
+        secrets_file=str(tmp_path / "missing.toml"),
+        local_file=str(tmp_path / "missing.toml"),
+        environment_var=None,
+        aws_profile=arg_profile,
+    )
+
+    assert seen == [expected, expected]
+
+
+class _FakePaginator:
+    def __init__(self, pages):
+        self.pages = pages
+        self.calls = []
+
+    def paginate(self, **kwargs):
+        self.calls.append(kwargs)
+        return iter(self.pages)
+
+
+class _FakeSsmClient:
+    def __init__(self, pages):
+        self.paginator = _FakePaginator(pages)
+        self.operations = []
+
+    def get_paginator(self, operation):
+        self.operations.append(operation)
+        return self.paginator
+
+
+def _ssm_pages():
+    return [
+        {"Parameters": [{"Name": "/app/development/cfg/foo", "Value": "ssm_foo"}]},
+        {"Parameters": [{"Name": "/app/development/cfg/bar", "Value": "7"}]},
+    ]
+
+
+def test_from_toml_real_ssm_call(tmp_path, monkeypatch):
+    """Exercise the real _get_ssm_settings with boto3.client patched."""
+    boto3 = pytest.importorskip("boto3")
+
+    client = _FakeSsmClient(_ssm_pages())
+    services = []
+
+    def fake_client(service, *args, **kwargs):
+        services.append(service)
+        return client
+
+    monkeypatch.setattr(boto3, "client", fake_client)
+
+    (tmp_path / "settings.toml").write_text(
+        """
+[default]
+ssm_prefix = "/app/{environment}/cfg"
+foo = "base"
+"""
+    )
+
+    settings = MySettings.from_toml(
+        toml_file=str(tmp_path / "settings.toml"),
+        secrets_file=str(tmp_path / "missing.toml"),
+        local_file=str(tmp_path / "missing.toml"),
+        force_env="Development",
+    )
+
+    assert services == ["ssm"]
+    assert client.operations == ["get_parameters_by_path"]
+    assert client.paginator.calls == [
+        {"Path": "/app/development/cfg", "Recursive": False, "WithDecryption": True}
+    ]
+    assert settings.foo == "ssm_foo"
+    assert settings.bar == 7
+
+
+def test_get_ssm_settings_uses_aws_profile(monkeypatch):
+    boto3 = pytest.importorskip("boto3")
+
+    client = _FakeSsmClient(_ssm_pages())
+    profiles = []
+
+    class FakeSession:
+        def __init__(self, profile_name=None):
+            profiles.append(profile_name)
+
+        def client(self, service):
+            assert service == "ssm"
+            return client
+
+    def no_default_client(*a, **kw):
+        raise AssertionError("default boto3.client used despite aws_profile")
+
+    monkeypatch.setattr(boto3, "Session", FakeSession)
+    monkeypatch.setattr(boto3, "client", no_default_client)
+
+    result = SettingsBase._get_ssm_settings(
+        "/app/{environment}/cfg", "development", aws_profile="my-profile"
+    )
+
+    assert profiles == ["my-profile"]
+    assert result == {"foo": "ssm_foo", "bar": "7"}
 
 
 def test_from_toml_ignores_unknown_ssm_key(tmp_path, monkeypatch):

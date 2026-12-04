@@ -3,21 +3,28 @@ name = "nscomponents"
 authors = [
     {name = "Shane Mayer", email = "shane@netshane.com"},
 ]
-version = "0.4.1"
+version = "0.5.0"
 description="Basic components for configuration, key value pair management, and logging."
-readme = "readme.md"
-requires-python = ">=3.7"
+readme = "README.md"
+requires-python = ">=3.10"
 license = {text = "MIT"}
 dependencies = [
     "keyring",
     "loguru",
     "toml",
     "pydantic",
-    "boto3",
-    "twilio>=9.11.1",
-    "sqlalchemy>=2.0.52",
-    "msal>=1.33.0",
 ]
+
+[project.optional-dependencies]
+aws = ["boto3"]                     # SSM support in SettingsBase
+twilio = ["twilio>=9.11.1"]
+msgraph = ["msal>=1.33.0", "requests"]
+slack = ["requests"]
+sql = ["sqlalchemy>=2.0.52"]
+all = ["nscomponents[aws,twilio,msgraph,slack,sql]"]
+
+[dependency-groups]
+dev = ["pytest", "nscomponents[all]"]
 
 [tool.pytest.ini_options]
 pythonpath = "."
