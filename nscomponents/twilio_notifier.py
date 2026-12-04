@@ -1,5 +1,7 @@
 from __future__ import annotations
-from twilio.rest import Client
+from ._optional import require
+
+Client = require("twilio.rest", "twilio", "TwilioNotifier").Client
 
 
 class TwilioNotifier:

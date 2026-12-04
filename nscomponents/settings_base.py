@@ -174,7 +174,9 @@ class SettingsBase(BaseModel):
         environment: str,
         aws_profile: str | None = None,
     ) -> dict[str, Any]:
-        import boto3
+        from ._optional import require
+
+        boto3 = require("boto3", "aws", "SettingsBase SSM support (ssm_prefix)")
 
         # Normalize common environment aliases to canonical names used in SSM paths
         def _normalize_env(name: str) -> str:

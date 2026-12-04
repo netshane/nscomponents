@@ -1,7 +1,13 @@
-from sqlalchemy import text
-from sqlalchemy.engine import Engine
-from loguru import logger
 import random
+
+from loguru import logger
+
+from ._optional import require
+
+require("sqlalchemy", "sql", "SqlKeyValuePair")
+
+from sqlalchemy import text  # noqa: E402
+from sqlalchemy.engine import Engine  # noqa: E402
 
 
 class KeyValuePair:

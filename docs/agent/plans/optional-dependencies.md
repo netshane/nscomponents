@@ -120,3 +120,13 @@ Optional: add an `if TYPE_CHECKING:` block with the real imports so IDEs and typ
 - `uv sync --all-extras` resolved and installed pytest. Plain `uv run pytest` now works: 10 passed, 2 deselected.
 - Checked with `uv export --no-dev`: the core set contains none of boto3, twilio, msal, sqlalchemy, or requests.
 - Note: `uv.lock` grew about 400 lines because `requires-python = ">=3.7"` makes uv lock separate versions for each Python version. Pre-existing issue 4 (raise it to `>=3.10`) would shrink it.
+
+### Step 3 — done (2026-12-03)
+- Added `nscomponents/_optional.py` with `require(module, extra, feature)`. It imports the module, or raises an `ImportError` that names the extra and gives the `uv add` command. It only does this when the missing module is the requested package itself. A `ModuleNotFoundError` raised inside an installed package (a broken sub-dependency) is re-raised unchanged.
+- Guarded imports:
+  - `twilio_notifier` (`twilio`)
+  - `emailer_ms_graph` (`requests`, then `msal`; requests goes first because msal imports it internally)
+  - `slack_notifier` (`requests`)
+  - `key_value_pair` (`sqlalchemy`)
+  - the lazy `boto3` import in `SettingsBase._get_ssm_settings` (`aws`)
+- Checked by hand: each missing dependency produces the helpful message, and all modules still import normally. Tests: 10 passed. Automated tests for this come in step 5.

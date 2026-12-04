@@ -1,6 +1,9 @@
 from __future__ import annotations
-import requests
 from loguru import logger
+
+from ._optional import require
+
+requests = require("requests", "slack", "SlackNotifier")
 
 # https://api.slack.com/messaging/webhooks
 #

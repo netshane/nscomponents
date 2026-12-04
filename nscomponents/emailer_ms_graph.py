@@ -1,8 +1,11 @@
 from __future__ import annotations
 
-import requests
-import msal
 from loguru import logger
+
+from ._optional import require
+
+requests = require("requests", "msgraph", "EmailerMsGraph")
+msal = require("msal", "msgraph", "EmailerMsGraph")
 
 
 class EmailerMsGraph:
