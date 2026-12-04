@@ -165,4 +165,14 @@ All 6 steps are complete on branch `feat/optional-dependencies`.
 - Optional classes are lazily exported from the package root.
 - 18 new tests cover these behaviors. The suite is 28 passed, 2 deselected.
 - Pre-existing issues 1 (duplicate settings modules) and 2 (broken test import) were fixed in step 1.
-- Still open: issue 3 (`EmailerMsGraph` hard-codes `client_id` and the authority tenant) and issue 4 (`requires-python = ">=3.7"`, which also bloats `uv.lock`).
+- Issues 3 and 4 were fixed after step 6 (below).
+
+### Pre-existing issues 3 and 4 — done (2026-12-03)
+- Issue 3, `EmailerMsGraph`:
+  - Removed the hard-coded client ID override, so the `client_id` argument is now used.
+  - Added an `authority` keyword argument, appended last so existing positional calls still work. It defaults to `DEFAULT_AUTHORITY = "https://login.microsoftonline.com/organizations"`, so no tenant is baked in.
+  - Callers that relied on the old hard-coded tenant must pass `authority=` themselves; this is noted in the README upgrade section.
+  - Added `tests/test_emailer_ms_graph.py`, which uses a fake MSAL app with no network.
+- Issue 4: `requires-python` raised to `>=3.10`. `uv lock` went from 143 to 57 resolved packages, and `uv.lock` shrank by about 3.5k lines.
+- `pyproject.toml` `readme` corrected from `readme.md` to `README.md`. The old name only worked on case-insensitive filesystems. A test build of 0.5.0 succeeded.
+- Tests: 30 passed, 2 deselected.

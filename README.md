@@ -40,6 +40,8 @@ uv add "nscomponents[all] @ git+https://github.com/netshane/nscomponents"
 Optional components can be imported from the package root (`from nscomponents import TwilioNotifier`); they are loaded only on first use. Using one without its extra raises an `ImportError` that names the extra to install.
 
 > **Upgrading from 0.4.x:** `boto3`, `twilio`, `msal`, and `sqlalchemy` are no longer installed by default. Add the matching extras (or `[all]`) to keep the previous behavior.
+>
+> `EmailerMsGraph` now uses the `client_id` you pass (it was previously overridden by a hard-coded ID) and takes an `authority` argument (default `https://login.microsoftonline.com/organizations`). Pass `authority="https://login.microsoftonline.com/<your-tenant>"` if you need a specific tenant. Python 3.10+ is now required.
 
 ## Usage
 

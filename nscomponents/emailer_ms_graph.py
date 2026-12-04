@@ -7,6 +7,8 @@ from ._optional import require
 requests = require("requests", "msgraph", "EmailerMsGraph")
 msal = require("msal", "msgraph", "EmailerMsGraph")
 
+DEFAULT_AUTHORITY = "https://login.microsoftonline.com/organizations"
+
 
 class EmailerMsGraph:
     def __init__(
@@ -15,13 +17,23 @@ class EmailerMsGraph:
         account_name: str,
         account_password: str,
         to: str | None = None,
+        authority: str = DEFAULT_AUTHORITY,
     ):
+        """
+        Args:
+            client_id: Azure AD application (client) ID used for MSAL auth.
+            account_name: mailbox user principal name to send as.
+            account_password: password for ``account_name``.
+            to: default recipient when ``notify`` isn't given one.
+            authority: MSAL authority URL, e.g.
+                ``https://login.microsoftonline.com/<tenant>``. Defaults to the
+                multi-tenant ``organizations`` endpoint.
+        """
         self.account = account_name
         self.__password = account_password
-        self.AUTHORITY = "https://login.microsoftonline.com/mastec.onmicrosoft.com"
+        self.AUTHORITY = authority
 
         self.client_id = client_id
-        self.client_id = "31d9672d-5c54-4eb2-8f3c-25b5e756b505"
         self.SCOPE = ["Mail.Send", "Mail.ReadWrite"]
         self.active = True
 
