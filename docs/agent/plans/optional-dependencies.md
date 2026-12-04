@@ -130,3 +130,8 @@ Optional: add an `if TYPE_CHECKING:` block with the real imports so IDEs and typ
   - `key_value_pair` (`sqlalchemy`)
   - the lazy `boto3` import in `SettingsBase._get_ssm_settings` (`aws`)
 - Checked by hand: each missing dependency produces the helpful message, and all modules still import normally. Tests: 10 passed. Automated tests for this come in step 5.
+
+### Step 4 — done (2026-12-03)
+- `__init__.py`: PEP 562 `__getattr__` lazily exports `TwilioNotifier`, `EmailerMsGraph`, `SlackNotifier`, `KeyValuePair`, and `SqlKeyValuePair`. The resolved value is cached in the module globals. Added `__dir__` and an `if TYPE_CHECKING:` import block for IDEs and type checkers.
+- **Deviation from the plan:** the lazy names are *not* in `__all__`. If they were, `from nscomponents import *` would import every component and fail for users without all extras.
+- Verified in a fresh interpreter: `import nscomponents` loads none of twilio, msal, sqlalchemy, boto3, or requests. All five names resolve, unknown names raise `AttributeError`, and star-import works. Tests: 10 passed.
