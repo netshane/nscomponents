@@ -146,3 +146,23 @@ Optional: add an `if TYPE_CHECKING:` block with the real imports so IDEs and typ
 - Mutation-checked: an eager import in `__init__` fails 2 tests, and disabling the `require` guard fails 7.
 - Result: `uv run pytest` gives 28 passed, 2 deselected, passing in either file order.
 - Skipped the optional CI check (`uv sync --no-dev` + import): the repo has no CI config. The subprocess tests cover the same behavior.
+
+### Step 6 — done (2026-12-03)
+- README:
+  - Added an "Optional components" table (extra → class → packages) with install examples, notes on lazy root imports and the missing-extra error, and an upgrade note for 0.4.x users.
+  - The SSM section now says it needs `[aws]`.
+  - Fixed the core components list.
+- SSM environment aliases: **decided to update the docs to match the code**, which only lowercases the name with no alias map. Corrected the README and CLAUDE.md. The README also had the wrong variable name (`ASPNET_ENVIRONMENT` → `ASPNETCORE_ENVIRONMENT`).
+- CLAUDE.md:
+  - Added an "Optional extras" Architecture section (`require` helper, `_LAZY` exports, keep them out of `__all__`).
+  - Fixed stale file names (`settings_base.py`, `emailer_ms_graph.py`) and the location of the pytest `addopts`.
+- Version bumped from `0.4.1` to `0.5.0`, and `uv.lock` was refreshed. Did not build. `dist/` still holds the 0.4.0 artifacts; delete them before `uv build`.
+
+## Summary
+All 6 steps are complete on branch `feat/optional-dependencies`.
+- The core install is now `keyring`, `loguru`, `toml`, and `pydantic`. `boto3`, `twilio`, `msal`, `requests`, and `sqlalchemy` move to the `aws`, `twilio`, `msgraph`, `slack`, `sql`, and `all` extras.
+- Missing extras raise an `ImportError` that names the extra to install, through `_optional.require`.
+- Optional classes are lazily exported from the package root.
+- 18 new tests cover these behaviors. The suite is 28 passed, 2 deselected.
+- Pre-existing issues 1 (duplicate settings modules) and 2 (broken test import) were fixed in step 1.
+- Still open: issue 3 (`EmailerMsGraph` hard-codes `client_id` and the authority tenant) and issue 4 (`requires-python = ">=3.7"`, which also bloats `uv.lock`).

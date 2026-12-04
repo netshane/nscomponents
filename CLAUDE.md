@@ -31,25 +31,30 @@ Version must be incremented in `pyproject.toml` before building — pip won't pi
 
 All modules live in a flat structure under `nscomponents/`. The package exports key classes from `__init__.py`.
 
-### SettingsBase (SettingsBase.py)
+### Optional extras
+Core deps are only `keyring`, `loguru`, `toml`, `pydantic`. Everything else is an extra in `pyproject.toml` (`aws`, `twilio`, `msgraph`, `slack`, `sql`, `all`); the `dev` group installs `nscomponents[all]` + pytest.
+- Guard optional imports with `_optional.require(module, extra, feature)` so a missing extra raises a helpful `ImportError`. Never import an optional dep at the top of a core module (`boto3` is imported lazily inside `SettingsBase._get_ssm_settings`).
+- Optional components are exported lazily from `__init__.py` via PEP 562 `__getattr__` (`_LAZY` map + `TYPE_CHECKING` imports). Keep them out of `__all__` so star-import stays safe. Add new optional components to `_LAZY`, the `TYPE_CHECKING` block, and `tests/test_optional_imports.py`.
+
+### SettingsBase (settings_base.py)
 Central configuration system built on Pydantic `BaseModel`. Loads settings via `from_toml()` from multiple TOML sources with deep merging in this precedence order (later wins):
 1. `settings.toml` (base, with `[default]` and `[Environment]` sections)
 2. AWS SSM Parameter Store (if `ssm_prefix` key exists in base settings; uses `{environment}` placeholder in path)
 3. `secrets.toml`
 4. `settings.local.toml`
 
-Environment is read from `ASPNETCORE_ENVIRONMENT` env var (default: `Development`). Environment names are normalized for SSM paths (e.g., `dev`→`development`, `prd`→`production`, `qa`→`staging`).
+Environment is read from `ASPNETCORE_ENVIRONMENT` env var (default: `Development`). For SSM paths the environment name is only lowercased (no alias mapping). Requires the `aws` extra.
 
 ### Other Components
 - **nscredentials.py** — retrieves passwords from system keyring
-- **emailer_graph.py** — sends email via Microsoft Graph API (supports refresh token or username/password auth)
+- **emailer_ms_graph.py** — sends email via Microsoft Graph API (supports refresh token or username/password auth)
 - **slack_notifier.py** — posts messages via Slack webhooks
 - **twilio_notifier.py** — sends SMS via Twilio
 - **key_value_pair.py** — SQL Server key-value store with TTL/expiration via SQLAlchemy
 
 ## Testing
 
-Tests are in `tests/`. The `externaldependencies` pytest marker is used for tests requiring AWS or network access — these are excluded by default via `pytest.ini` `addopts`.
+Tests are in `tests/`. The `externaldependencies` pytest marker is used for tests requiring AWS or network access — these are excluded by default via `addopts` in `[tool.pytest.ini_options]` (pyproject.toml).
 
 ## git
 - make commit messages as brief as possible, ideally one line.  Add bulleted points for additional one line details if necessary.
