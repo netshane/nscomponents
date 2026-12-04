@@ -135,3 +135,14 @@ Optional: add an `if TYPE_CHECKING:` block with the real imports so IDEs and typ
 - `__init__.py`: PEP 562 `__getattr__` lazily exports `TwilioNotifier`, `EmailerMsGraph`, `SlackNotifier`, `KeyValuePair`, and `SqlKeyValuePair`. The resolved value is cached in the module globals. Added `__dir__` and an `if TYPE_CHECKING:` import block for IDEs and type checkers.
 - **Deviation from the plan:** the lazy names are *not* in `__all__`. If they were, `from nscomponents import *` would import every component and fail for users without all extras.
 - Verified in a fresh interpreter: `import nscomponents` loads none of twilio, msal, sqlalchemy, boto3, or requests. All five names resolve, unknown names raise `AttributeError`, and star-import works. Tests: 10 passed.
+
+### Step 5 — done (2026-12-03)
+- Added `tests/test_optional_imports.py` (18 tests):
+  - A clean subprocess `import nscomponents` and `from nscomponents import *` load none of twilio, msal, sqlalchemy, boto3, or requests. Star-import exposes only the core names.
+  - Every lazy name resolves, is cached, and appears in `dir()`. Unknown names raise `AttributeError`.
+  - Each missing extra raises the helpful `ImportError`. Missing deps are simulated with `sys.modules[name] = None`, and the cached component modules are evicted, all via monkeypatch. This covers twilio, msal, requests (in both msgraph and slack), and sqlalchemy, plus a lazy-attribute access and SSM without boto3.
+  - `SettingsBase.from_toml` works without boto3 when there is no `ssm_prefix`.
+  - `require()` returns the module and does not mask a broken inner dependency.
+- Mutation-checked: an eager import in `__init__` fails 2 tests, and disabling the `require` guard fails 7.
+- Result: `uv run pytest` gives 28 passed, 2 deselected, passing in either file order.
+- Skipped the optional CI check (`uv sync --no-dev` + import): the repo has no CI config. The subprocess tests cover the same behavior.
