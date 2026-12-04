@@ -13,11 +13,18 @@ dependencies = [
     "loguru",
     "toml",
     "pydantic",
-    "boto3",
-    "twilio>=9.11.1",
-    "sqlalchemy>=2.0.52",
-    "msal>=1.33.0",
 ]
+
+[project.optional-dependencies]
+aws = ["boto3"]                     # SSM support in SettingsBase
+twilio = ["twilio>=9.11.1"]
+msgraph = ["msal>=1.33.0", "requests"]
+slack = ["requests"]
+sql = ["sqlalchemy>=2.0.52"]
+all = ["nscomponents[aws,twilio,msgraph,slack,sql]"]
+
+[dependency-groups]
+dev = ["pytest", "nscomponents[all]"]
 
 [tool.pytest.ini_options]
 pythonpath = "."

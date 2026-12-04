@@ -114,3 +114,9 @@ Optional: add an `if TYPE_CHECKING:` block with the real imports so IDEs and typ
   - It also handles SSM prefixes with or without a trailing slash when stripping key names.
 - Carried over as is: the environment alias map (`dev`→`development`, etc.) is commented out in the newer file, so SSM paths only lowercase the environment. CLAUDE.md still describes the alias normalization. **Decide whether to restore it.**
 - Result: `uv run --with pytest pytest` → 10 passed, 2 deselected (externaldependencies). pytest isn't a declared dependency until step 2 adds the `dev` group.
+
+### Step 2 — done (2026-12-03)
+- `pyproject.toml`: core deps are now `keyring`, `loguru`, `toml`, `pydantic`. Added the extras `aws`, `twilio`, `msgraph`, `slack`, `sql`, and `all` as planned, plus `[dependency-groups] dev = ["pytest", "nscomponents[all]"]`.
+- `uv sync --all-extras` resolved and installed pytest. Plain `uv run pytest` now works: 10 passed, 2 deselected.
+- Checked with `uv export --no-dev`: the core set contains none of boto3, twilio, msal, sqlalchemy, or requests.
+- Note: `uv.lock` grew about 400 lines because `requires-python = ">=3.7"` makes uv lock separate versions for each Python version. Pre-existing issue 4 (raise it to `>=3.10`) would shrink it.
