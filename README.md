@@ -48,7 +48,7 @@ Optional components can be imported from the package root (`from nscomponents im
 ### SettingsBase
 
 ## Using settings
-(Settings can come from up to four files in order of precedence: settings.toml, SSM, secrets.toml, and settings.local.toml)
+(Settings are merged in this order, later wins: settings.toml, SSM, secrets.toml, settings.local.toml, then `external--env_prefix` environment variables)
 The Settings object will be a pydantic object with associated functions.
 
 ```py
@@ -75,7 +75,7 @@ ssm_prefix = "/at-app-{environment}.mastecat.net/myapp/appsettings"
 
 Then any keys in SSM with that prefix will be loaded into settings.  It is not recursive.
 
-SSM uses your default aws profile unless you specify the profile in the arguments.
+SSM uses your default aws profile unless you pass `aws_profile=` to `from_toml()` or set an `aws_profile` setting.
 
 
 ## Using credentials

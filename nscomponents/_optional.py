@@ -18,8 +18,9 @@ def require(module: str, extra: str, feature: str) -> ModuleType:
     try:
         return importlib.import_module(module)
     except ModuleNotFoundError as e:
-        root = module.split(".")[0]
-        if e.name is None or e.name.split(".")[0] != root:
+        # Only the requested module or one of its parent packages counts as
+        # missing; anything else is a broken install and should surface as-is.
+        if e.name is None or not (module == e.name or module.startswith(e.name + ".")):
             raise
         raise ImportError(
             f"{feature} requires the '{extra}' extra: "

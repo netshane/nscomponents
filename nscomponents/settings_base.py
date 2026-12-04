@@ -38,7 +38,17 @@ class SettingsBase(BaseModel):
         default_env: str = "Development",
         use_env_settings: bool = True,
         extend_settings_file: str | None = None,
+        aws_profile: str | None = None,
     ):
+        """Load settings, merging sources in this order (later wins):
+
+        settings.toml -> SSM -> secrets.toml -> extend file -> settings.local.toml
+        -> ``external--env_prefix`` environment variables.
+
+        ``aws_profile`` selects the AWS profile used for SSM lookups; when not
+        given, an ``aws_profile`` setting is used, else the default credential
+        chain.
+        """
         import toml
         import os
 
@@ -116,6 +126,7 @@ class SettingsBase(BaseModel):
                 ssm_data = cls._get_ssm_settings(
                     ssm_prefix,
                     environment,
+                    aws_profile=profile,
                 )
                 if ssm_only is not None:
                     ssm_data = {k: v for k, v in ssm_data.items() if k in ssm_only}
@@ -131,6 +142,14 @@ class SettingsBase(BaseModel):
 
             return result
 
+        def _strip_external(d: dict) -> dict:
+            """Copy of ``d`` without ``external--*`` keys at any depth."""
+            return {
+                k: _strip_external(v) if isinstance(v, dict) else v
+                for k, v in d.items()
+                if not k.startswith("external--")
+            }
+
         base_settings = load_settings(filename=toml_file)
         secret_settings = load_settings(filename=secrets_file)
         local_settings = load_settings(filename=local_file)
@@ -139,14 +158,16 @@ class SettingsBase(BaseModel):
         if extend_settings_file:
             extend_settings = load_settings(filename=extend_settings_file)
 
-        # Merge base → secret → local before resolving externals
-        settings = deep_merge(base_settings, secret_settings)
+        # Values from secrets/extend/local files, in their own precedence order
+        overlay = secret_settings
         if extend_settings:
-            settings = deep_merge(settings, extend_settings)
-        settings = deep_merge(settings, local_settings)
+            overlay = deep_merge(overlay, extend_settings)
+        overlay = deep_merge(overlay, local_settings)
 
-        # Resolve external--env_prefix keys at any depth
-        settings = _resolve_external_env(settings)
+        # Merge every file first so ssm/env prefix keys can be set in any file
+        settings = deep_merge(base_settings, overlay)
+
+        profile = aws_profile or settings.get("aws_profile")
 
         # Resolve external--ssm_prefix keys at any depth
         settings = _resolve_external_ssm(settings)
@@ -156,6 +177,7 @@ class SettingsBase(BaseModel):
             ssm_settings = cls._get_ssm_settings(
                 settings["ssm_prefix"],
                 environment,
+                aws_profile=profile,
             )
             for key in ssm_settings:
                 logger.debug(
@@ -164,6 +186,12 @@ class SettingsBase(BaseModel):
                     settings["ssm_prefix"],
                 )
             settings = deep_merge(settings, ssm_settings)
+
+        # secrets/extend/local files win over SSM
+        settings = deep_merge(settings, _strip_external(overlay))
+
+        # Resolve external--env_prefix keys at any depth (env vars win over all)
+        settings = _resolve_external_env(settings)
 
         return cls.from_kwargs(**settings)
 
@@ -178,27 +206,8 @@ class SettingsBase(BaseModel):
 
         boto3 = require("boto3", "aws", "SettingsBase SSM support (ssm_prefix)")
 
-        # Normalize common environment aliases to canonical names used in SSM paths
-        def _normalize_env(name: str) -> str:
-            # alias_map = {
-            #     # production
-            #     "prd": "production",
-            #     "prod": "production",
-            #     "production": "production",
-            #     # development
-            #     "dev": "development",
-            #     "development": "development",
-            #     # staging/qa treated as staging
-            #     "staging": "staging",
-            #     "stage": "staging",
-            #     "stg": "staging",
-            #     "qa": "staging",
-            # }
-            key = (name or "").strip().lower()
-            # return alias_map.get(key, key)
-            return key
-
-        normalized_env = _normalize_env(environment)
+        # SSM paths use the lowercased environment name (no alias mapping)
+        normalized_env = (environment or "").strip().lower()
 
         ssm_client = (
             boto3.Session(profile_name=aws_profile).client("ssm")

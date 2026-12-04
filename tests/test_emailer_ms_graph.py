@@ -46,3 +46,25 @@ def test_uses_given_authority(fake_msal):
     EmailerMsGraph("cid", "user@example.com", "pw", authority=authority)
 
     assert fake_msal.created[-1].authority == authority
+
+
+class FailingMsalApp(FakeMsalApp):
+    def acquire_token_by_username_password(self, username, password, scopes):
+        return {"error": "invalid_grant", "error_description": "bad password"}
+
+
+def test_notify_returns_false_after_failed_login(monkeypatch):
+    monkeypatch.setattr(
+        emailer_ms_graph.msal, "PublicClientApplication", FailingMsalApp
+    )
+
+    def no_post(*a, **kw):
+        raise AssertionError("requests.post called without a token")
+
+    monkeypatch.setattr(emailer_ms_graph.requests, "post", no_post)
+
+    emailer = EmailerMsGraph("cid", "user@example.com", "pw", to="a@example.com")
+
+    assert emailer.active is False
+    assert emailer.access_token is None
+    assert emailer.notify("subj", "msg") is False

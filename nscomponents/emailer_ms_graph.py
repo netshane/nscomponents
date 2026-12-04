@@ -36,6 +36,8 @@ class EmailerMsGraph:
         self.client_id = client_id
         self.SCOPE = ["Mail.Send", "Mail.ReadWrite"]
         self.active = True
+        self.access_token: str | None = None
+        self.refresh_token: str | None = None
 
         self.to = to
 
@@ -68,13 +70,18 @@ class EmailerMsGraph:
                 self.account, self.__password, scopes=self.SCOPE
             )
 
+            if "access_token" not in result:
+                raise RuntimeError(
+                    result.get("error_description") or result.get("error") or result
+                )
             self.access_token = result["access_token"]
-            self.refresh_token = result["refresh_token"]
+            self.refresh_token = result.get("refresh_token")
         except Exception as e:
             logger.error(f"Failed to login to email provider:  {e}")
             self.active = False
             return False
 
+        self.active = True
         return True
 
     def notify(
@@ -86,6 +93,12 @@ class EmailerMsGraph:
     ) -> bool:
         # https://docs.microsoft.com/en-us/graph/api/user-sendmail?view=graph-rest-1.0&tabs=http
         # self.login()
+
+        if not self.active or self.access_token is None:
+            logger.error(
+                f"Email not sent ({subject!r}): not logged in to email provider"
+            )
+            return False
 
         if to is None:
             to = self.to

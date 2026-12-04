@@ -1,13 +1,14 @@
+from __future__ import annotations
+
 import random
+from typing import TYPE_CHECKING
 
 from loguru import logger
 
 from ._optional import require
 
-require("sqlalchemy", "sql", "SqlKeyValuePair")
-
-from sqlalchemy import text  # noqa: E402
-from sqlalchemy.engine import Engine  # noqa: E402
+if TYPE_CHECKING:
+    from sqlalchemy.engine import Engine
 
 
 class KeyValuePair:
@@ -50,6 +51,9 @@ CREATE INDEX IX_KeyValuePair_Expires ON KeyValuePair (Expires)
 
 class SqlKeyValuePair(KeyValuePair):
     def __init__(self, engine: Engine, app: str = "default"):
+        # sqlalchemy is imported here so the plain KeyValuePair base class
+        # doesn't need the 'sql' extra.
+        self._text = require("sqlalchemy", "sql", "SqlKeyValuePair").text
         super().__init__(app)
         self.__engine = engine
 
@@ -61,7 +65,7 @@ class SqlKeyValuePair(KeyValuePair):
     def remove_expired(self):
         with self.__engine.connect() as connection:
             connection.execute(
-                text("DELETE FROM KeyValuePair WHERE Expires < GETDATE()")
+                self._text("DELETE FROM KeyValuePair WHERE Expires < GETDATE()")
             )
 
     def __construct_key(self, key: str) -> str:
@@ -72,7 +76,7 @@ class SqlKeyValuePair(KeyValuePair):
 
         with self.__engine.connect() as connection:
             result = connection.execute(
-                text(
+                self._text(
                     "SELECT [Value] FROM KeyValuePair WHERE [Key] = :key AND GETDATE() < Expires"
                 ),
                 {
@@ -98,7 +102,7 @@ class SqlKeyValuePair(KeyValuePair):
         with self.__engine.connect() as connection:
             # HOLDLOCK protects against concurrent inserts
             result = connection.execute(
-                text(
+                self._text(
                     """
                 MERGE KeyValuePair WITH (HOLDLOCK) AS target
                 USING (SELECT :key AS [key], :value AS [value], DATEADD(SECOND, :expires, GETDATE()) AS expires) AS source
@@ -127,7 +131,7 @@ class SqlKeyValuePair(KeyValuePair):
     def set(self, key: str, value: str, expires: int = 10 * 60) -> str | None:
         with self.__engine.connect() as connection:
             connection.execute(
-                text(
+                self._text(
                     """
                 MERGE KeyValuePair AS target
                 USING (SELECT :key AS [key], :value AS [value], DATEADD(SECOND, :expires, GETDATE()) AS expires) AS source
@@ -150,7 +154,7 @@ class SqlKeyValuePair(KeyValuePair):
     def clear(self, key: str) -> bool:
         with self.__engine.connect() as connection:
             result = connection.execute(
-                text("DELETE FROM KeyValuePair WHERE [Key] = :key"),
+                self._text("DELETE FROM KeyValuePair WHERE [Key] = :key"),
                 {
                     "key": self.__construct_key(key),
                 },

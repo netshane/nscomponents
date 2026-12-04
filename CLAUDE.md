@@ -39,11 +39,12 @@ Core deps are only `keyring`, `loguru`, `toml`, `pydantic`. Everything else is a
 ### SettingsBase (settings_base.py)
 Central configuration system built on Pydantic `BaseModel`. Loads settings via `from_toml()` from multiple TOML sources with deep merging in this precedence order (later wins):
 1. `settings.toml` (base, with `[default]` and `[Environment]` sections)
-2. AWS SSM Parameter Store (if `ssm_prefix` key exists in base settings; uses `{environment}` placeholder in path)
-3. `secrets.toml`
+2. AWS SSM Parameter Store (`ssm_prefix` or nested `external--ssm_prefix` keys; uses `{environment}` placeholder in path)
+3. `secrets.toml` (then `extend_settings_file`, if given)
 4. `settings.local.toml`
+5. Environment variables from `external--env_prefix` keys
 
-Environment is read from `ASPNETCORE_ENVIRONMENT` env var (default: `Development`). For SSM paths the environment name is only lowercased (no alias mapping). Requires the `aws` extra.
+Environment is read from `ASPNETCORE_ENVIRONMENT` env var (default: `Development`). For SSM paths the environment name is only lowercased (no alias mapping). Requires the `aws` extra. AWS profile comes from the `aws_profile` arg of `from_toml()`, else an `aws_profile` setting, else the default credential chain.
 
 ### Other Components
 - **nscredentials.py** — retrieves passwords from system keyring

@@ -1,6 +1,7 @@
 """Tests for optional-extra handling: lazy exports and missing-extra errors."""
 
 import importlib
+import inspect
 import subprocess
 import sys
 import textwrap
@@ -81,7 +82,6 @@ def test_lazy_export_resolves(name, module):
     obj = getattr(nscomponents, name)
     assert obj is getattr(importlib.import_module(module), name)
     assert name in vars(nscomponents)  # cached after first access
-    assert name in dir(nscomponents)
 
 
 def test_unknown_attribute_raises():
@@ -99,7 +99,6 @@ def test_unknown_attribute_raises():
         ("nscomponents.emailer_ms_graph", "msal", "msgraph", "EmailerMsGraph"),
         ("nscomponents.emailer_ms_graph", "requests", "msgraph", "EmailerMsGraph"),
         ("nscomponents.slack_notifier", "requests", "slack", "SlackNotifier"),
-        ("nscomponents.key_value_pair", "sqlalchemy", "sql", "SqlKeyValuePair"),
     ],
 )
 def test_missing_extra_raises_helpful_error(monkeypatch, module, missing, extra, feature):
@@ -109,6 +108,24 @@ def test_missing_extra_raises_helpful_error(monkeypatch, module, missing, extra,
     msg = str(exc.value)
     assert f"{feature} requires the '{extra}' extra" in msg
     assert f"nscomponents[{extra}]" in msg
+
+
+def test_key_value_pair_base_does_not_need_sql(monkeypatch):
+    _hide(monkeypatch, "sqlalchemy")
+    kvp = importlib.import_module("nscomponents.key_value_pair")
+    assert kvp.KeyValuePair(app="x").app == "x"
+    with pytest.raises(ImportError) as exc:
+        kvp.SqlKeyValuePair(engine=None)
+    msg = str(exc.value)
+    assert "SqlKeyValuePair requires the 'sql' extra" in msg
+    assert "nscomponents[sql]" in msg
+
+
+def test_dir_and_introspection_skip_unloaded_lazy_names(monkeypatch):
+    _hide(monkeypatch, "twilio")
+    monkeypatch.delitem(vars(nscomponents), "TwilioNotifier", raising=False)
+    assert "TwilioNotifier" not in dir(nscomponents)
+    inspect.getmembers(nscomponents)  # must not raise ImportError
 
 
 def test_lazy_export_surfaces_missing_extra(monkeypatch):
@@ -141,6 +158,25 @@ def test_settings_without_ssm_prefix_does_not_need_boto3(monkeypatch, tmp_path):
 
 def test_require_returns_module():
     assert require("json", "x", "X") is importlib.import_module("json")
+
+
+def test_require_dotted_module_reports_missing_parent(monkeypatch):
+    monkeypatch.setitem(sys.modules, "fakeroot_nsc", None)
+    with pytest.raises(ImportError, match="'fake' extra"):
+        require("fakeroot_nsc.sub", "fake", "Fake")
+
+
+def test_require_dotted_module_does_not_mask_sibling_errors(monkeypatch, tmp_path):
+    """An installed package whose submodule imports a missing sibling must
+    surface the real error, not claim the extra is missing."""
+    pkg = tmp_path / "fakepkg2_nsc"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("")
+    (pkg / "rest.py").write_text("import fakepkg2_nsc.gone_nsc\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    with pytest.raises(ImportError) as exc:
+        require("fakepkg2_nsc.rest", "fake", "Fake")
+    assert "extra" not in str(exc.value)
 
 
 def test_require_does_not_mask_inner_import_errors(monkeypatch, tmp_path):

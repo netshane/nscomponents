@@ -34,10 +34,6 @@ def __getattr__(name: str) -> Any:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-def __dir__() -> list[str]:
-    return sorted(set(globals()) | set(_LAZY))
-
-
 # Lazy names are deliberately left out: `from nscomponents import *` would
 # otherwise import every component and fail when an extra isn't installed.
 __all__ = [
