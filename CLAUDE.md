@@ -53,5 +53,15 @@ Tests are in `tests/`. The `externaldependencies` pytest marker is used for test
 
 ## git
 - make commit messages as brief as possible, ideally one line.  Add bulleted points for additional one line details if necessary.
-- use Convential Commits formatting
+- use Conventional Commits formatting
+
+## claude behavior
+- spec and feature documents are stored in `docs/agent/specs`
+- implementation plan documents are stored in `docs/agent/plans`
+- If a plan file is provided, write a summary of the implementation in the plan upon completion    of  implementation.
+
+## Memory
+- create notes and lessons learned in the `docs/agent/memory/` directory.  Use MEMORY.md as the    main file.
+- notes in this file should be very short and concise, capturing only the essential information    and key takeaways.
+- Larger notes or explanations should be stored in separate files within the `docs/agent/memory/`  directory, and referenced from MEMORY.md as needed.
 

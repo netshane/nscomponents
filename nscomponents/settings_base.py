@@ -114,7 +114,6 @@ class SettingsBase(BaseModel):
                 ssm_prefix = result.pop("external--ssm_prefix")
                 ssm_only = result.pop("external--ssm_only", None)
                 ssm_data = cls._get_ssm_settings(
-                    cls,
                     ssm_prefix,
                     environment,
                 )
@@ -155,7 +154,6 @@ class SettingsBase(BaseModel):
         # Load top-level ssm_prefix if provided
         if settings.get("ssm_prefix"):
             ssm_settings = cls._get_ssm_settings(
-                cls,
                 settings["ssm_prefix"],
                 environment,
             )
@@ -180,34 +178,35 @@ class SettingsBase(BaseModel):
 
         # Normalize common environment aliases to canonical names used in SSM paths
         def _normalize_env(name: str) -> str:
-            alias_map = {
-                # production
-                "prd": "production",
-                "prod": "production",
-                "production": "production",
-                # development
-                "dev": "development",
-                "development": "development",
-                # staging/qa treated as staging
-                "staging": "staging",
-                "stage": "staging",
-                "stg": "staging",
-                "qa": "staging",
-            }
+            # alias_map = {
+            #     # production
+            #     "prd": "production",
+            #     "prod": "production",
+            #     "production": "production",
+            #     # development
+            #     "dev": "development",
+            #     "development": "development",
+            #     # staging/qa treated as staging
+            #     "staging": "staging",
+            #     "stage": "staging",
+            #     "stg": "staging",
+            #     "qa": "staging",
+            # }
             key = (name or "").strip().lower()
-            return alias_map.get(key, key)
+            # return alias_map.get(key, key)
+            return key
 
         normalized_env = _normalize_env(environment)
 
-        session = (
-            boto3.client("ssm", profile_name=aws_profile)
+        ssm_client = (
+            boto3.Session(profile_name=aws_profile).client("ssm")
             if aws_profile
             else boto3.client("ssm")
         )
 
         base_path = ssm_prefix.replace("{environment}", normalized_env)
 
-        paginator = session.get_paginator("get_parameters_by_path")
+        paginator = ssm_client.get_paginator("get_parameters_by_path")
         page_iterator = paginator.paginate(
             Path=base_path,
             Recursive=False,
@@ -216,6 +215,8 @@ class SettingsBase(BaseModel):
         ssm_settings = {}
         for page in page_iterator:
             for param in page["Parameters"]:
-                key = param["Name"].replace(base_path + "/", "")
+                key = param["Name"].replace(base_path, "")
+                if key.startswith("/"):
+                    key = key[1:]
                 ssm_settings[key] = param["Value"]
         return ssm_settings

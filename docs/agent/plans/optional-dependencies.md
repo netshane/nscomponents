@@ -1,0 +1,116 @@
+# Plan: Optional dependencies per component
+
+## Goal
+Users who don't use `TwilioNotifier` shouldn't install or import `twilio`; users who don't use `EmailerMsGraph` shouldn't install or import `msal`. Apply the same pattern to the other heavy or single-purpose dependencies.
+
+## Current state
+- **Runtime imports are already isolated.** `nscomponents/__init__.py` only imports `nslogging`, `nscredentials`, and `SettingsBase`. `twilio` and `msal` load only when someone imports `nscomponents.twilio_notifier` or `nscomponents.emailer_ms_graph`. `boto3` is already imported lazily inside `SettingsBase`.
+- **Install-time dependencies are not isolated.** `pyproject.toml` lists `twilio`, `msal`, `sqlalchemy`, and `boto3` as required, so every install pulls them in. This is the real problem to fix.
+- `requests` is used by `slack_notifier.py` and `emailer_ms_graph.py`, but it is not declared anywhere. It only works now because `twilio` and `boto3` happen to pull it in. Once those become optional, it will break.
+
+## Changes
+
+### 1. Split dependencies into extras (`pyproject.toml`)
+```toml
+dependencies = [
+    "keyring",
+    "loguru",
+    "toml",
+    "pydantic",
+]
+
+[project.optional-dependencies]
+aws     = ["boto3"]                       # SSM support in SettingsBase
+twilio  = ["twilio>=9.11.1"]
+msgraph = ["msal>=1.33.0", "requests"]
+slack   = ["requests"]
+sql     = ["sqlalchemy>=2.0.52"]
+all     = ["nscomponents[aws,twilio,msgraph,slack,sql]"]
+
+[dependency-groups]
+dev = ["pytest", "nscomponents[all]"]
+```
+- Install examples: `uv add "nscomponents[twilio] @ git+https://github.com/netshane/nscomponents"` or `[all]`.
+- **Decided:** `boto3` is optional (`[aws]` extra). SettingsBase works without it unless `ssm_prefix` is set. In that case the lazy `import boto3` raises a clear error that names the `aws` extra (see step 2). This is breaking for existing SSM users, which the version bump and README cover.
+
+### 2. Clear errors when an extra is missing
+Wrap each optional import at the top of its module:
+```python
+try:
+    from twilio.rest import Client
+except ImportError as e:  # pragma: no cover
+    raise ImportError(
+        "TwilioNotifier requires the 'twilio' extra: "
+        "uv add 'nscomponents[twilio] @ git+https://github.com/netshane/nscomponents'"
+    ) from e
+```
+Apply this to:
+- `twilio_notifier.py` (`twilio`)
+- `emailer_ms_graph.py` (`msal`, `requests`)
+- `slack_notifier.py` (`requests`)
+- `key_value_pair.py` (`sqlalchemy`)
+- `settings_base.py`, at the existing lazy `import boto3` inside the SSM loader
+
+A small helper (`nscomponents/_optional.py` → `require(module, extra)`) avoids repeating the message text.
+
+### 3. Lazy top-level exports (`__init__.py`)
+This allows `from nscomponents import TwilioNotifier` without importing twilio when the package loads. It uses a module-level `__getattr__` (PEP 562):
+```python
+from . import nslogging, nscredentials
+from .settings_base import SettingsBase
+
+_LAZY = {
+    "TwilioNotifier": ".twilio_notifier",
+    "EmailerMsGraph": ".emailer_ms_graph",
+    "SlackNotifier": ".slack_notifier",
+    "KeyValuePair": ".key_value_pair",   # confirm actual class name
+}
+
+def __getattr__(name):
+    if name in _LAZY:
+        import importlib
+        mod = importlib.import_module(_LAZY[name], __name__)
+        return getattr(mod, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+__all__ = ["nscredentials", "nslogging", "SettingsBase", *_LAZY]
+```
+Optional: add an `if TYPE_CHECKING:` block with the real imports so IDEs and type checkers still resolve the names.
+
+### 4. Tests
+- Add `tests/test_optional_imports.py`:
+  - After `import nscomponents`, assert that `twilio`, `msal`, `sqlalchemy`, and `boto3` are **not** in `sys.modules` (run in a subprocess for a clean interpreter).
+  - Simulate a missing extra with `monkeypatch.setitem(sys.modules, "twilio", None)` and check that importing `nscomponents.twilio_notifier` raises an `ImportError` with the helpful message. Do the same for `msal`.
+  - Check that lazy `__getattr__` resolves each name, and that unknown names raise `AttributeError`.
+- Optional CI check: `uv sync --no-dev` (core only) followed by `python -c "import nscomponents"`.
+
+### 5. Docs and version
+- README: add an "Optional components" table that maps each extra to its class, with install commands.
+- CLAUDE.md: note the extras pattern under Architecture.
+- Bump the version to `0.5.0`. This is breaking for anyone relying on transitive installs of twilio, msal, sqlalchemy, or boto3.
+- README: in the "Configuring SSM" section, note that SSM needs the `[aws]` extra.
+
+## Pre-existing issues found during the review (fix separately or alongside)
+1. **Duplicate `SettingsBase.py` and `settings_base.py`** are both tracked. They have diverged (different SSM client creation and alias map), and `__init__` uses `settings_base.py`. On case-insensitive macOS filesystems this can confuse git. Merge them and delete one.
+2. **`tests/test_settings_base.py` imports `mtz_components`**, not `nscomponents`, so the test suite can't run.
+3. **`emailer_ms_graph.py` ignores the `client_id` argument.** It overwrites `self.client_id` with a hard-coded GUID, and `AUTHORITY` is hard-coded to a tenant. Make both constructor parameters.
+4. **`requires-python = ">=3.7"`** isn't realistic, because the code uses `str | None` (needs 3.10+ at runtime outside annotations) and pydantic v2 / sqlalchemy 2. Raise it to `>=3.10`.
+
+## Implementation order
+1. Fix pre-existing issue 2 so the tests run, and merge issue 1.
+2. Make the `pyproject.toml` extras changes and run `uv sync --all-extras`.
+3. Add the `_optional` helper and the guarded imports.
+4. Add the lazy `__init__` exports.
+5. Add the tests and run `uv run pytest`.
+6. Update the README and CLAUDE.md, then bump the version.
+
+## Implementation progress
+
+### Step 1 — done (2026-12-03)
+- `tests/test_settings_base.py`: import changed from `mtz_components` to `nscomponents`.
+- Merged the duplicate settings modules: kept the content of `SettingsBase.py` (newer, from 499498d) and moved it to `settings_base.py`. Deleted `SettingsBase.py`. This fixed two bugs in the old `settings_base.py`:
+  - It passed `cls` explicitly to the `_get_ssm_settings` classmethod, which shifted every argument by one.
+  - It called `boto3.client("ssm", profile_name=...)`, which is invalid. The new code uses `boto3.Session(profile_name=...).client("ssm")`.
+  - It also handles SSM prefixes with or without a trailing slash when stripping key names.
+- Carried over as is: the environment alias map (`dev`→`development`, etc.) is commented out in the newer file, so SSM paths only lowercase the environment. CLAUDE.md still describes the alias normalization. **Decide whether to restore it.**
+- Result: `uv run --with pytest pytest` → 10 passed, 2 deselected (externaldependencies). pytest isn't a declared dependency until step 2 adds the `dev` group.

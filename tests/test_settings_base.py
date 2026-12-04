@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 import pytest
-from mtz_components import SettingsBase
+from nscomponents import SettingsBase
 
 
 @dataclass
