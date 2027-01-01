@@ -32,7 +32,7 @@ Version must be incremented in `pyproject.toml` before building — pip won't pi
 All modules live in a flat structure under `nscomponents/`. The package exports key classes from `__init__.py`.
 
 ### Optional extras
-Core deps are only `keyring`, `loguru`, `toml`, `pydantic`. Everything else is an extra in `pyproject.toml` (`aws`, `twilio`, `msgraph`, `slack`, `sql`, `all`); the `dev` group installs `nscomponents[all]` + pytest.
+Core deps are only `keyring`, `loguru`, `toml`, `pydantic`. Everything else is an extra in `pyproject.toml` (`aws`, `twilio`, `msgraph`, `slack`, `sql`, `ses`, `all`); the `dev` group installs `nscomponents[all]` + pytest.
 - Guard optional imports with `_optional.require(module, extra, feature)` so a missing extra raises a helpful `ImportError`. Never import an optional dep at the top of a core module (`boto3` is imported lazily inside `SettingsBase._get_ssm_settings`).
 - Optional components are exported lazily from `__init__.py` via PEP 562 `__getattr__` (`_LAZY` map + `TYPE_CHECKING` imports). Keep them out of `__all__` so star-import stays safe. Add new optional components to `_LAZY`, the `TYPE_CHECKING` block, and `tests/test_optional_imports.py`.
 
@@ -51,6 +51,8 @@ Environment is read from `ASPNETCORE_ENVIRONMENT` env var (default: `Development
 - **emailer_ms_graph.py** — sends email via Microsoft Graph API (supports refresh token or username/password auth)
 - **slack_notifier.py** — posts messages via Slack webhooks
 - **twilio_notifier.py** — sends SMS via Twilio
+- **smtp_notifier.py** — sends email via SMTP over TLS (standard library, no extra)
+- **ses_notifier.py** — sends email via the Amazon SES v2 API (`ses` extra)
 - **key_value_pair.py** — SQL Server key-value store with TTL/expiration via SQLAlchemy
 
 ## Testing

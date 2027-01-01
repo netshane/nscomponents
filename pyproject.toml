@@ -3,7 +3,7 @@ name = "nscomponents"
 authors = [
     {name = "Shane Mayer", email = "shane@netshane.com"},
 ]
-version = "0.5.0"
+version = "0.6.0"
 description="Basic components for configuration, key value pair management, and logging."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -21,13 +21,18 @@ twilio = ["twilio>=9.11.1"]
 msgraph = ["msal>=1.33.0", "requests"]
 slack = ["requests"]
 sql = ["sqlalchemy>=2.0.52"]
-all = ["nscomponents[aws,twilio,msgraph,slack,sql]"]
+ses = ["boto3"]
+all = ["nscomponents[aws,twilio,msgraph,slack,sql,ses]"]
 
 [dependency-groups]
-dev = ["pytest", "nscomponents[all]"]
+dev = ["pytest", "pytest-mock", "nscomponents[all]"]
+
+[tool.setuptools]
+packages = ["nscomponents"]
 
 [tool.pytest.ini_options]
 pythonpath = "."
+testpaths = ["tests"]
 addopts = '-m "not externaldependencies"'
 markers = [ 
     "externaldependencies: tests that require external services (AWS, network, etc.) and are skipped by default"
