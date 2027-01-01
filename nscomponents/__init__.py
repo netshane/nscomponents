@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 from . import nslogging
 from . import nscredentials
 from .settings_base import SettingsBase
+from .smtp_notifier import SmtpNotifier
 
 # Components whose dependencies ship as optional extras. They are imported on
 # first attribute access (PEP 562), so `import nscomponents` never pulls in
@@ -13,14 +14,17 @@ from .settings_base import SettingsBase
 _LAZY = {
     "TwilioNotifier": ".twilio_notifier",
     "EmailerMsGraph": ".emailer_ms_graph",
+    "MsalRefreshTokenAuth": ".emailer_ms_graph",
+    "SesNotifier": ".ses_notifier",
     "SlackNotifier": ".slack_notifier",
     "KeyValuePair": ".key_value_pair",
     "SqlKeyValuePair": ".key_value_pair",
 }
 
 if TYPE_CHECKING:
-    from .emailer_ms_graph import EmailerMsGraph
+    from .emailer_ms_graph import EmailerMsGraph, MsalRefreshTokenAuth
     from .key_value_pair import KeyValuePair, SqlKeyValuePair
+    from .ses_notifier import SesNotifier
     from .slack_notifier import SlackNotifier
     from .twilio_notifier import TwilioNotifier
 
@@ -40,4 +44,5 @@ __all__ = [
     "nscredentials",
     "nslogging",
     "SettingsBase",
+    "SmtpNotifier",
 ]

@@ -1,2 +1,4 @@
 - Optional deps: guard with `_optional.require`; check `requests` before `msal` (msal imports requests internally). See CLAUDE.md "Optional extras".
 - Simulate a missing package in tests with `monkeypatch.setitem(sys.modules, name, None)`; also evict cached submodules (e.g. `twilio.rest`) and the importing `nscomponents.*` module.
+- `working/` holds reference copies: keep `testpaths` and `[tool.setuptools] packages` so pytest and `uv build` ignore it.
+- Use `uv sync --inexact` to keep packages installed outside the lockfile.

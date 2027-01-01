@@ -17,6 +17,8 @@ HEAVY = ("twilio", "msal", "sqlalchemy", "boto3", "requests")
 LAZY_NAMES = {
     "TwilioNotifier": "nscomponents.twilio_notifier",
     "EmailerMsGraph": "nscomponents.emailer_ms_graph",
+    "MsalRefreshTokenAuth": "nscomponents.emailer_ms_graph",
+    "SesNotifier": "nscomponents.ses_notifier",
     "SlackNotifier": "nscomponents.slack_notifier",
     "KeyValuePair": "nscomponents.key_value_pair",
     "SqlKeyValuePair": "nscomponents.key_value_pair",
@@ -70,7 +72,7 @@ def test_star_import_is_safe_and_light():
         """
     )
     names, loaded = (out.splitlines() + [""])[:2]
-    assert names == "['SettingsBase', 'nscredentials', 'nslogging']"
+    assert names == "['SettingsBase', 'SmtpNotifier', 'nscredentials', 'nslogging']"
     assert loaded == ""
 
 
@@ -99,6 +101,7 @@ def test_unknown_attribute_raises():
         ("nscomponents.emailer_ms_graph", "msal", "msgraph", "EmailerMsGraph"),
         ("nscomponents.emailer_ms_graph", "requests", "msgraph", "EmailerMsGraph"),
         ("nscomponents.slack_notifier", "requests", "slack", "SlackNotifier"),
+        ("nscomponents.ses_notifier", "boto3", "ses", "SesNotifier"),
     ],
 )
 def test_missing_extra_raises_helpful_error(monkeypatch, module, missing, extra, feature):
